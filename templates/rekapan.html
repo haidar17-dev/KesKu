@@ -400,7 +400,20 @@
           <div id="cb-keluar-list"></div>
         </div>
       </div>
-      <input type="text" id="f-keluar-ket" placeholder="🔍 Cari uraian..." oninput="renderAll()" style="min-width:120px">
+      <!-- Checkbox dropdown Akun / Jenis Pengeluaran -->
+      <div class="cb-dropdown" id="dd-akun-keluar-wrap">
+        <button type="button" class="cb-dropdown-btn" id="dd-akun-keluar-btn" onclick="toggleDropdown('dd-akun-keluar')">
+          <span id="dd-akun-keluar-label">Semua Akun</span> <span>▾</span>
+        </button>
+        <div class="cb-dropdown-menu" id="dd-akun-keluar">
+          <label style="font-weight:700">
+            <input type="checkbox" id="cb-akun-keluar-all" onchange="toggleAllAkunKeluar()" checked style="width:auto;accent-color:var(--green)">
+            Semua Akun
+          </label>
+          <div class="cb-dropdown-sep"></div>
+          <div id="cb-akun-keluar-list"></div>
+        </div>
+      </div>
     </div>
     <div class="table-wrap">
       <table>
@@ -576,7 +589,7 @@ function toggleDropdown(id) {
   menu.classList.toggle('open');
 }
 document.addEventListener('click', e => {
-  ['dd-iuran','dd-non','dd-keluar'].forEach(id => {
+  ['dd-iuran','dd-non','dd-keluar','dd-akun-keluar'].forEach(id => {
     const wrap = document.getElementById(id + '-wrap');
     if (wrap && !wrap.contains(e.target)) {
       document.getElementById(id).classList.remove('open');
@@ -616,6 +629,42 @@ function updateDropdownLabel(prefix) {
 
 function getSelectedAnggota(prefix) {
   const cbs = [...document.querySelectorAll(`#cb-${prefix}-list input[type=checkbox]`)];
+  if (cbs.every(cb => cb.checked)) return null;
+  return cbs.filter(cb => cb.checked).map(cb => cb.value);
+}
+
+function toggleAllAkunKeluar() {
+  const allChecked = document.getElementById('cb-akun-keluar-all').checked;
+  document.querySelectorAll('#cb-akun-keluar-list input[type=checkbox]').forEach(cb => {
+    cb.checked = allChecked;
+  });
+  updateAkunKeluarLabel();
+  renderAll();
+}
+
+function onAkunKeluarCheck() {
+  const cbs = document.querySelectorAll('#cb-akun-keluar-list input[type=checkbox]');
+  const allCb = document.getElementById('cb-akun-keluar-all');
+  const allChecked = [...cbs].every(cb => cb.checked);
+  allCb.checked = allChecked;
+  allCb.indeterminate = !allChecked && [...cbs].some(cb => cb.checked);
+  updateAkunKeluarLabel();
+  renderAll();
+}
+
+function updateAkunKeluarLabel() {
+  const cbs = [...document.querySelectorAll('#cb-akun-keluar-list input[type=checkbox]')];
+  const checked = cbs.filter(cb => cb.checked);
+  const label = document.getElementById('dd-akun-keluar-label');
+  if (!label) return;
+  if (checked.length === 0) label.textContent = 'Tidak ada Akun';
+  else if (checked.length === cbs.length) label.textContent = 'Semua Akun';
+  else if (checked.length === 1) label.textContent = checked[0].value || '(Tanpa Akun)';
+  else label.textContent = `${checked.length} akun`;
+}
+
+function getSelectedAkunKeluar() {
+  const cbs = [...document.querySelectorAll('#cb-akun-keluar-list input[type=checkbox]')];
   if (cbs.every(cb => cb.checked)) return null;
   return cbs.filter(cb => cb.checked).map(cb => cb.value);
 }
@@ -734,7 +783,7 @@ function renderAll() {
   const fKT = document.getElementById('f-keluar-tahun').value;
   const fKB = document.getElementById('f-keluar-bulan').value;
   const fKA = getSelectedAnggota('keluar');
-  const fKK = document.getElementById('f-keluar-ket').value;
+  const fKAkun = getSelectedAkunKeluar();
 
   const fOT = document.getElementById('f-out-tahun').value;
   const fOB = document.getElementById('f-out-bulan').value;
@@ -839,7 +888,7 @@ function renderAll() {
     if (fKT && yearOf(r.Tanggal) !== fKT) return false;
     if (fKB && monthOf(r.Tanggal) !== fKB) return false;
     if (fKA && !fKA.includes(r.Nama)) return false;
-    if (fKK && !(r.Keterangan||'').toLowerCase().includes(fKK.toLowerCase())) return false;
+    if (fKAkun && !fKAkun.includes(r.Akun || '')) return false;
     return true;
   });
   const tbK = document.getElementById('tbl-keluar');
@@ -1092,6 +1141,28 @@ function populateFilters(data) {
     ).join('');
     updateDropdownLabel(prefix);
   });
+
+  // Checkbox dropdown Akun / Jenis Pengeluaran sesuai Settings + akun historis jika ada
+  const akunSet = [...(data.akun_keluar_list || [])];
+  (data.pengeluaran || []).forEach(r => {
+    const ak = r.Akun || '';
+    if (!akunSet.includes(ak)) akunSet.push(ak);
+  });
+  const akunContainer = document.getElementById('cb-akun-keluar-list');
+  const allAkunCb = document.getElementById('cb-akun-keluar-all');
+  if (akunContainer) {
+    if (allAkunCb) {
+      allAkunCb.checked = true;
+      allAkunCb.indeterminate = false;
+    }
+    akunContainer.innerHTML = akunSet.map(ak =>
+      `<label>
+        <input type="checkbox" value="${esc(ak)}" checked onchange="onAkunKeluarCheck()" style="width:auto;accent-color:var(--green)">
+        ${esc(ak || '(Tanpa Akun)')}
+      </label>`
+    ).join('');
+    updateAkunKeluarLabel();
+  }
 }
 
 /* ── Delete ── */
