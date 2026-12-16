@@ -1,0 +1,150 @@
+
+{% extends 'base.html' %}
+
+{% block title %}URL Publik · KesKu{% endblock %}
+
+{% block content %}
+<main class="container" style="max-width:760px">
+  <section class="card">
+    <h2>Pengaturan Akses Publik</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="toast {{ 'ok' if category == 'success' else 'error' }}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    {% endwith %}
+
+    <p style="color:var(--muted);margin-bottom:22px;line-height:1.6">
+      Tentukan kode akses yang akan digunakan anggota keluarga
+      atau komunitas untuk membuka dashboard keuangan.
+      Pengguna tidak perlu membuat akun atau login.
+    </p>
+
+    <!-- FORM KODE AKSES -->
+    <form method="POST"
+          onsubmit="return confirm('Simpan kode akses ini? URL lama akan tidak berlaku jika kodenya berubah.')">
+
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="set_code">
+
+      <label for="access_code">Kode akses publik</label>
+
+      <input
+        type="text"
+        id="access_code"
+        name="access_code"
+        value="{{ access_code }}"
+        placeholder="Contoh: KELUARGA-01"
+        minlength="4"
+        maxlength="32"
+        pattern="[A-Za-z0-9_-]{4,32}"
+        title="Gunakan 4–32 karakter berupa huruf, angka, tanda hubung, atau garis bawah."
+        required
+        style="margin-top:8px;text-transform:uppercase"
+      >
+
+      <small style="display:block;color:var(--muted);margin-top:6px">
+        Minimal 4 dan maksimal 32 karakter.
+        Gunakan huruf, angka, tanda hubung (-), atau garis bawah (_).
+      </small>
+
+      <button class="btn btn-green" type="submit" style="margin-top:16px">
+        Simpan kode akses
+      </button>
+    </form>
+
+    <hr style="margin:26px 0;border-color:var(--border)">
+
+    <!-- URL PUBLIK -->
+    <h3>URL Publik</h3>
+
+    {% if public_url %}
+      <p style="color:var(--muted);font-size:.9rem">
+        Bagikan alamat berikut kepada anggota agar mereka dapat
+        melihat rekapan keuangan.
+      </p>
+
+      <label for="public-url">Alamat akses anggota</label>
+
+      <div style="display:flex;gap:10px;align-items:stretch;flex-wrap:wrap">
+        <input
+          id="public-url"
+          value="{{ public_url }}"
+          readonly
+          style="flex:1;min-width:220px"
+        >
+
+        <button
+          class="btn btn-green"
+          type="button"
+          onclick="copyPublicUrl()">
+          Salin URL
+        </button>
+      </div>
+
+      <p id="copy-status"
+         aria-live="polite"
+         style="font-size:.85rem;color:var(--green);margin-top:10px">
+      </p>
+    {% else %}
+      <div class="toast">
+        Kode akses belum dibuat. Tentukan kode terlebih dahulu
+        untuk mengaktifkan URL publik.
+      </div>
+    {% endif %}
+
+    <!-- INFORMASI KEAMANAN -->
+    <!-- <div style="background:var(--surface-2);padding:16px;
+                border-radius:12px;margin-top:24px;line-height:1.6">
+
+      <strong>Perhatian keamanan</strong>
+
+      <p style="color:var(--muted);font-size:.9rem;margin-top:6px">
+        Siapa pun yang memiliki URL publik dapat melihat
+        rekapan keuangan organisasi. Pengguna publik tidak dapat
+        menambah, mengubah, atau menghapus transaksi.
+      </p>
+
+      <p style="color:var(--muted);font-size:.9rem">
+        Jika kode akses diubah, URL lama otomatis tidak berlaku.
+        Hindari menggunakan kode yang mudah ditebak.
+      </p>
+    </div> -->
+
+  </section>
+</main>
+
+<script>
+function copyPublicUrl() {
+  const input = document.getElementById('public-url');
+
+  if (!input) return;
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(input.value)
+      .then(() => {
+        document.getElementById('copy-status').textContent =
+          'URL berhasil disalin.';
+      })
+      .catch(() => {
+        fallbackCopy(input);
+      });
+  } else {
+    fallbackCopy(input);
+  }
+}
+
+function fallbackCopy(input) {
+  input.select();
+  input.setSelectionRange(0, 99999);
+
+  const success = document.execCommand('copy');
+
+  document.getElementById('copy-status').textContent =
+    success ? 'URL berhasil disalin.' : 'Gagal menyalin URL.';
+}
+</script>
+
+{% endblock %}

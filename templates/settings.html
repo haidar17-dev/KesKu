@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% set is_admin = true %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="container">
+  <div class="card" style="max-width:480px;width:100%">
+    <h2>⚙️ Pengaturan</h2>
+    {% if msg == 'success' %}
+      <div class="toast ok">✅ Tersimpan!</div>
+    {% elif msg %}
+      <div class="toast err">❌ {{ msg }}</div>
+    {% endif %}
+
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+      {% if is_owner and tenant %}
+      <div class="form-group">
+        <label>Nama Keluarga / Komunitas</label>
+        <input type="text" name="tenant_name" value="{{ tenant.name }}" minlength="3" maxlength="100" required>
+      </div>
+
+      <div class="form-group">
+        <label>Jenis Organisasi</label>
+        <select name="category">
+          <option value="keluarga" {% if tenant.category == 'keluarga' %}selected{% endif %}>Keluarga</option>
+          <option value="komunitas" {% if tenant.category == 'komunitas' %}selected{% endif %}>Komunitas</option>
+          <option value="organisasi" {% if tenant.category == 'organisasi' %}selected{% endif %}>Organisasi lainnya</option>
+        </select>
+      </div>
+
+      <hr style="border:0;border-top:1px solid var(--border);margin:20px 0">
+      {% endif %}
+
+      <div class="form-group">
+        <label>Nominal Iuran per Bulan (Rp)</label>
+        <input type="number" name="nominal_iuran" value="{{ nominal }}" min="0" required oninput="updateRp(this)">
+        <div id="rp-helper" style="margin-top:6px;font-size:.875rem;font-weight:600;color:var(--green);min-height:20px">
+          Rp {{ "{:,}".format(nominal|int).replace(",",".") }}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Akun / Jenis Pemasukan</label>
+        <input type="text" name="akun_masuk" value="{{ akun_masuk }}" placeholder="Kas,Transfer,Tunai">
+        <div style="font-size:.78rem;color:var(--muted);margin-top:4px">
+          Pilihan akun di form <strong>pemasukan non-iuran</strong>. Pisahkan dengan koma.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Akun / Jenis Pengeluaran</label>
+        <input type="text" name="akun_keluar" value="{{ akun_keluar }}" placeholder="Kas,Bank,Dompet">
+        <div style="font-size:.78rem;color:var(--muted);margin-top:4px">
+          Pilihan akun di form <strong>pengeluaran</strong>. Pisahkan dengan koma.
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-gold">💾 Simpan</button>
+    </form>
+  </div>
+</div>
+<script>
+function updateRp(input) {
+  const val = parseInt(input.value);
+  document.getElementById('rp-helper').textContent = val > 0 ? 'Rp ' + val.toLocaleString('id-ID') : '';
+}
+</script>
+{% endblock %}

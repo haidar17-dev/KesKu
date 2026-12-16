@@ -1,0 +1,61 @@
+{% extends 'base.html' %}{% block title %}Daftar · KesKu{% endblock %}{% block content %}
+<div class="container" style="max-width:600px;padding-top:4vh"><div class="card"><h2>Buat akun dan ajukan organisasi</h2><p style="color:var(--muted);margin:-8px 0 20px">Tenant baru akan aktif setelah ditinjau Superadmin. Setelah disetujui, Anda menjadi Owner.</p>
+{% if error %}<div class="toast err">{{ error }}</div>{% endif %}
+<form method="POST"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+<div class="form-group">
+    <label>Username</label>
+    <input
+        name="username"
+        minlength="3"
+        maxlength="40"
+        pattern="[A-Za-z0-9_.-]+"
+        placeholder="Contoh: budi.anakhebat"
+        autocomplete="username"
+        required
+    >
+    <small>Gunakan 3–40 karakter tanpa spasi.</small>
+</div>
+<div class="form-group">
+    <label>Email</label>
+    <input 
+        type="email" 
+        name="email" 
+        autocomplete="email" required>
+</div>
+
+<div class="form-group">
+    <label>Password (minimal 10 karakter)</label>
+    <input 
+        type="password" 
+        name="password" 
+        minlength="10" 
+        autocomplete="new-password" 
+        required>
+</div>
+
+<div class="form-group">
+    <label>Konfirmasi password</label>
+    <input type="password" name="confirm_password" minlength="10" autocomplete="new-password" required>
+<hr style="border:0;border-top:1px solid var(--border);margin:22px 0"><h3 style="margin-bottom:16px">Organisasi pertama Anda</h3>
+<div class="form-group"><label>Nama keluarga / komunitas</label><input name="tenant_name" maxlength="100" placeholder="Contoh: Keluarga Harmoni" required></div>
+<div class="form-group"><label>Jenis organisasi</label><select name="category"><option value="keluarga">Keluarga</option><option value="komunitas">Komunitas</option><option value="organisasi">Organisasi lainnya</option></select></div>
+<button class="btn btn-green" style="width:100%">Daftar dan ajukan</button></form>
+<p style="margin-top:18px;text-align:center;color:var(--muted);font-size:.9rem">Sudah punya akun? <a href="{{ url_for('login') }}" style="color:var(--green);font-weight:700">Masuk</a></p>
+</div></div>
+<script>
+    function showHide() {
+      iconPass = document.getElementById('iconpass') // tombol show password
+      pass = document.getElementById('pass-word') // kolom pengisian
+      passCon = document.getElementById('pass-word-con')
+
+      iconPass.classList.toggle('fa-eye')
+      iconPass.classList.toggle('fa-eye-slash')
+
+      if (pass.type === "password") {
+        pass.type = "text"
+      } else {
+        pass.type = "password"
+      }
+    }
+</script>
+{% endblock %}

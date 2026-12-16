@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% set is_admin = true %}
+{% block title %}Input Pemasukan{% endblock %}
+{% block content %}
+<div class="container">
+  <div class="card" style="max-width:520px;width:100%">
+    <h2>📥 Input Pemasukan</h2>
+    {% if msg == 'success' %}
+      <div class="toast ok">✅ Data berhasil disimpan!</div>
+    {% elif msg %}
+      <div class="toast err">❌ Error: {{ msg }}</div>
+    {% endif %}
+
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <div class="form-group">
+        <label>Kategori</label>
+        <select name="kategori" id="kategori" onchange="toggleKategori()">
+          <option value="iuran">Iuran</option>
+          <option value="non-iuran">Non-Iuran</option>
+        </select>
+      </div>
+
+      <!-- Tanggal Bayar — muncul di semua kategori -->
+      <div class="form-group">
+        <label>Tanggal Bayar</label>
+        <input type="date" name="tanggal" id="tanggal" required>
+      </div>
+
+      <!-- Tahun Iuran — hanya untuk iuran -->
+      <div class="form-group" id="grp-tahun-iuran">
+        <label>Tahun Iuran</label>
+        <select name="tahun_iuran" id="tahun-iuran" onchange="cekSudahBayar()">
+          {% for y in tahun_list %}
+            <option value="{{ y }}" {% if y == tahun_sekarang %}selected{% endif %}>{{ y }}</option>
+          {% endfor %}
+        </select>
+        <div style="font-size:.78rem;color:var(--muted);margin-top:4px">Tahun dari bulan-bulan yang akan dibayar</div>
+      </div>
+
+      <div class="form-group">
+        <label>Nama</label>
+        <select name="nama" id="nama-select" onchange="cekSudahBayar()">
+          <option value="">-- Pilih Anggota --</option>
+          {% for a in anggota %}
+            <option value="{{ a }}">{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Section Iuran -->
+      <div id="section-iuran">
+        <div class="form-group">
+          <label>Pilih Bulan Iuran yang Dibayar</label>
+          <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Centang bulan-bulan yang ingin dibayar (boleh lebih dari satu)</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px" id="grid-bulan">
+            {% set bulan_list = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'] %}
+            {% for b in bulan_list %}
+            <label id="lbl-{{ b }}" style="display:flex;align-items:center;gap:6px;font-size:.82rem;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 8px;transition:background .15s,border-color .15s">
+              <input type="checkbox" name="bulan_iuran" value="{{ b }}" onchange="hitungTotal()" style="width:auto;accent-color:var(--green)">
+              {{ b }}
+            </label>
+            {% endfor %}
+          </div>
+          <div id="msg-sudah-bayar" style="margin-top:8px;font-size:.85rem;color:var(--red);font-weight:600"></div>
+        </div>
+
+        <div class="form-group">
+          <label>Nominal per Bulan</label>
+          <div style="padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-weight:600;color:var(--green)">
+            Rp {{ "{:,}".format(nominal|int).replace(",",".") }} / bulan
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Total Nominal</label>
+          <input type="number" name="jumlah" id="jumlah-iuran" readonly
+            style="font-weight:700;color:var(--green);background:var(--surface)" disabled>
+          <div id="rp-iuran" style="margin-top:6px;font-size:.875rem;font-weight:600;color:var(--green);min-height:20px"></div>
+        </div>
+
+        <div class="form-group">
+          <label>Uraian (opsional)</label>
+          <input type="text" name="keterangan" autocomplete="off" id="ket-iuran" placeholder="Catatan tambahan...">
+        </div>
+      </div>
+
+      <!-- Section Non-Iuran -->
+      <div id="section-non-iuran" style="display:none">
+        <div class="form-group">
+          <label>Akun / Jenis Pemasukan</label>
+          <select name="akun" id="akun-non">
+            {% for a in akun_masuk_list %}
+              <option value="{{ a }}">{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Uraian</label>
+          <input type="text" name="keterangan" id="ket-non" placeholder="cth: Donasi, Infak, dll">
+        </div>
+        <div class="form-group">
+          <label>Jumlah (Rp)</label>
+          <input type="number" name="jumlah" id="jumlah-non" placeholder="50000" min="0" oninput="updateRpNon()" disabled>
+          <div id="rp-non" style="margin-top:6px;font-size:.875rem;font-weight:600;color:var(--green);min-height:20px"></div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-green" onclick="return submitForm()">💾 Simpan</button>
+    </form>
+  </div>
+</div>
+
+<style>
+  .lbl-sudah { background: var(--red-l) !important; border-color: var(--red) !important; }
+  .lbl-sudah input { accent-color: var(--red) !important; }
+</style>
+
+<script>
+const NOMINAL = {{ nominal|int }};
+
+function toggleKategori() {
+  const kat = document.getElementById('kategori').value;
+  const isIuran = kat === 'iuran';
+  document.getElementById('section-iuran').style.display     = isIuran ? '' : 'none';
+  document.getElementById('section-non-iuran').style.display = isIuran ? 'none' : '';
+  document.getElementById('grp-tahun-iuran').style.display   = isIuran ? '' : 'none';
+  document.getElementById('jumlah-iuran').disabled = !isIuran;
+  document.getElementById('ket-iuran').disabled    = !isIuran;
+  document.getElementById('jumlah-non').disabled   = isIuran;
+  document.getElementById('ket-non').disabled      = isIuran;
+  document.getElementById('akun-non').disabled     = isIuran;
+  document.getElementById('nama-select').style.display = '';
+}
+
+// Cek bulan yang sudah dibayar dan tandai di grid
+function cekSudahBayar() {
+  const nama  = document.getElementById('nama-select').value;
+  const tahun = document.getElementById('tahun-iuran').value;
+  if (!nama || !tahun) return;
+
+  const bulanList = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+  bulanList.forEach(b => {
+    fetch(`/api/check_iuran?nama=${encodeURIComponent(nama)}&bulan=${encodeURIComponent(b)}&tahun=${encodeURIComponent(tahun)}`)
+      .then(r => r.json())
+      .then(d => {
+        const lbl = document.getElementById('lbl-' + b);
+        if (d.sudah_bayar) {
+          lbl.classList.add('lbl-sudah');
+          lbl.title = `${b} sudah dibayar`;
+        } else {
+          lbl.classList.remove('lbl-sudah');
+          lbl.title = '';
+        }
+        hitungTotal();
+      });
+  });
+}
+
+function hitungTotal() {
+  const checked = document.querySelectorAll('input[name="bulan_iuran"]:checked');
+  const total   = checked.length * NOMINAL;
+  document.getElementById('jumlah-iuran').value = total;
+  document.getElementById('rp-iuran').textContent = total > 0 ? 'Rp ' + total.toLocaleString('id-ID') : '';
+
+  const nama  = document.getElementById('nama-select').value;
+  const tahun = document.getElementById('tahun-iuran').value;
+  if (!nama) return;
+
+  const sudahList = [];
+  let pending = checked.length;
+  if (pending === 0) { document.getElementById('msg-sudah-bayar').textContent = ''; return; }
+
+  checked.forEach(cb => {
+    fetch(`/api/check_iuran?nama=${encodeURIComponent(nama)}&bulan=${encodeURIComponent(cb.value)}&tahun=${encodeURIComponent(tahun)}`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.sudah_bayar) sudahList.push(cb.value);
+        pending--;
+        if (pending === 0) {
+          document.getElementById('msg-sudah-bayar').textContent =
+            sudahList.length ? '⚠️ Sudah bayar: ' + sudahList.join(', ') : '';
+        }
+      });
+  });
+}
+
+function updateRpNon() {
+  const val = parseInt(document.getElementById('jumlah-non').value);
+  document.getElementById('rp-non').textContent = val > 0 ? 'Rp ' + val.toLocaleString('id-ID') : '';
+}
+
+function submitForm() {
+  const kat = document.getElementById('kategori').value;
+  if (kat === 'iuran') {
+    const checked = document.querySelectorAll('input[name="bulan_iuran"]:checked');
+    if (checked.length === 0) { alert('Pilih minimal satu bulan iuran!'); return false; }
+    if (!document.getElementById('nama-select').value) { alert('Pilih nama anggota!'); return false; }
+    document.getElementById('jumlah-iuran').disabled = false;
+    document.getElementById('ket-iuran').disabled = false;
+    document.getElementById('jumlah-non').disabled = true;
+    document.getElementById('ket-non').disabled = true;
+    document.getElementById('akun-non').disabled = true;
+  } else {
+    document.getElementById('jumlah-iuran').disabled = true;
+    document.getElementById('ket-iuran').disabled = true;
+    document.getElementById('jumlah-non').disabled = false;
+    document.getElementById('ket-non').disabled = false;
+    document.getElementById('akun-non').disabled = false;
+  }
+  return true;
+}
+
+toggleKategori();
+</script>
+{% endblock %}

@@ -1,0 +1,1123 @@
+{% extends "base.html" %}
+{% block title %}Rekapan Kas{% endblock %}
+{% block head %}
+<style>
+  /* ── Summary Cards ── */
+  .summary-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:16px; }
+  @media(max-width:480px){ .summary-grid{grid-template-columns:1fr 1fr;} .summary-grid .sum-card:last-child{grid-column:1/-1;} }
+  .sum-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; }
+  .sum-card .label { font-size:.7rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .sum-card .amount { font-size:1.1rem; font-weight:700; margin-top:4px; word-break:break-all; }
+  .sum-card.green .amount { color:var(--green); }
+  .sum-card.red   .amount { color:var(--red); }
+  .sum-card.gold  .amount { color:var(--accent); }
+
+  /* ── Top Control Box (Rentang + Navigasi Utama bergabung rapat) ── */
+  .top-control-box {
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    margin-bottom:16px;
+    overflow:hidden;
+    box-shadow:var(--shadow);
+  }
+
+  /* ── Date Filter ── */
+  .date-filter {
+    display:flex;
+    gap:8px;
+    align-items:center;
+    flex-wrap:wrap;
+    padding:10px 14px;
+    margin-bottom:0;
+    background:var(--surface);
+    border-bottom:1px solid var(--border);
+  }
+  .date-filter label { font-size:.78rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:0; white-space:nowrap; }
+  .date-filter input { width:auto; flex:1; min-width:120px; font-size:.875rem; padding:6px 10px; }
+  .date-filter button { padding:6px 14px; border-radius:8px; border:none; background:var(--accent); color:#17231c; font-family:inherit; font-size:.875rem; font-weight:600; cursor:pointer; white-space:nowrap; }
+
+  /* ── Tabs (Menyatu rapat di bawah Rentang & lebih gelap di Light Mode) ── */
+  .tabs {
+    display:flex;
+    gap:4px;
+    background:#dfe8e2;
+    padding:5px;
+    margin-bottom:0;
+    flex-wrap:wrap;
+  }
+  [data-theme=dark] .tabs {
+    background:#141d18;
+  }
+  .tab-btn {
+    flex:1;
+    padding:8px 6px;
+    border:1px solid transparent;
+    background:transparent;
+    border-radius:10px;
+    font-family:inherit;
+    font-size:.82rem;
+    font-weight:700;
+    cursor:pointer;
+    color:#4b5a51;
+    transition:background .15s,color .15s,box-shadow .15s;
+    white-space:nowrap;
+    min-width:80px;
+  }
+  .tab-btn:hover {
+    background:rgba(255,255,255,.45);
+    color:var(--text);
+  }
+  .tab-btn.active {
+    background:#ffffff;
+    color:var(--text);
+    border-color:#c6d4cb;
+    box-shadow:0 2px 6px rgba(23,35,28,.08);
+  }
+  [data-theme=dark] .tab-btn {
+    color:var(--muted);
+  }
+  [data-theme=dark] .tab-btn:hover {
+    background:rgba(255,255,255,.05);
+    color:var(--text);
+  }
+  [data-theme=dark] .tab-btn.active {
+    background:var(--surface-2);
+    color:var(--text);
+    border-color:var(--border);
+    box-shadow:none;
+  }
+
+  .sub-tabs { display:flex; gap:4px; margin-bottom:12px; }
+  .sub-tab-btn { padding:6px 14px; border:1px solid var(--border); background:transparent; border-radius:8px; font-family:inherit; font-size:.8rem; font-weight:600; cursor:pointer; color:var(--muted); transition:background .15s; }
+  .sub-tab-btn.active { background:var(--accent); color:#17231c; border-color:var(--accent); }
+
+  /* ── Filter Bar ── */
+  .filter-bar { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:flex-start; }
+  .filter-bar select, .filter-bar input[type="text"] { width:auto; font-size:.85rem; padding:6px 10px; flex:1; min-width:100px; }
+
+  /* ── Checkbox Dropdown (multi-select anggota) ── */
+  .cb-dropdown { position:relative; flex:1; min-width:140px; }
+  .cb-dropdown-btn {
+    width:100%; padding:6px 10px; border:1px solid var(--border); border-radius:8px;
+    background:var(--bg); color:var(--text); font-family:inherit; font-size:.85rem;
+    cursor:pointer; text-align:left; display:flex; justify-content:space-between; align-items:center;
+    white-space:nowrap; overflow:hidden;
+  }
+  .cb-dropdown-btn:focus { border-color:var(--accent); outline:none; }
+  .cb-dropdown-menu {
+    display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:180px;
+    background:var(--surface); border:1px solid var(--border); border-radius:10px;
+    box-shadow:0 4px 20px rgba(0,0,0,.12); z-index:100; padding:6px;
+  }
+  .cb-dropdown-menu.open { display:block; }
+  .cb-dropdown-menu label {
+    display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:6px;
+    cursor:pointer; font-size:.85rem; color:var(--text); font-weight:500;
+    text-transform:none; letter-spacing:0; white-space:nowrap;
+  }
+  .cb-dropdown-menu label:hover { background:var(--bg); }
+  .cb-dropdown-menu input[type="checkbox"] { width:auto; accent-color:var(--green); }
+  .cb-dropdown-sep { height:1px; background:var(--border); margin:4px 0; }
+
+  /* ── Tables (Spasi antar baris tabel dirapatkan) ── */
+  .table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { width:100%; border-collapse:collapse; font-size:.835rem; min-width:340px; line-height:1.25; }
+  th {
+    text-align:left;
+    font-size:.69rem;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    color:var(--muted);
+    padding:5px 8px;
+    border-bottom:2px solid var(--border);
+    white-space:nowrap;
+  }
+  td {
+    padding:4px 8px;
+    border-bottom:1px solid var(--border);
+    vertical-align:middle;
+  }
+  tfoot td {
+    padding:6px 8px;
+  }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:var(--bg); }
+
+  /* Pemisah visual antar tahun iuran pada tabel riwayat */
+  tr.year-group-header td {
+    background:var(--surface-2);
+    color:var(--green);
+    font-weight:800;
+    font-size:.76rem;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    padding:5px 8px;
+    border-top:2px solid var(--border);
+    border-bottom:1px solid var(--border);
+  }
+  tr.year-group-subtotal td {
+    background:color-mix(in srgb, var(--surface-2) 60%, transparent);
+    font-weight:700;
+    font-size:.78rem;
+    color:var(--muted);
+    padding:4px 8px;
+    border-bottom:2px solid var(--border);
+  }
+
+  .year-badge {
+    display:inline-block;
+    padding:1px 6px;
+    border-radius:6px;
+    font-size:.7rem;
+    font-weight:700;
+    background:var(--surface-2);
+    color:var(--text);
+    border:1px solid var(--border);
+    margin-left:4px;
+  }
+
+  .pill { display:inline-block; padding:2px 7px; border-radius:99px; font-size:.72rem; font-weight:600; white-space:nowrap; }
+  .pill.lunas { background:var(--green-l); color:var(--green); }
+  .pill.belum { background:var(--red-l);   color:var(--red); }
+  .pill.partial { background:var(--warn-l); color:var(--warn); }
+
+  .empty { text-align:center; padding:28px; color:var(--muted); }
+  .panel { display:none; }
+  .panel.active { display:block; }
+  .sub-panel { display:none; }
+  .sub-panel.active { display:block; }
+
+  /* ── Action Buttons in Table ── */
+  .row-actions { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  .icon-btn {
+    background:none; border:none; cursor:pointer; padding:2px 4px; border-radius:6px;
+    font-size:.92rem; line-height:1; transition:background .15s, transform .1s;
+  }
+  .icon-btn:hover { background:var(--surface-2); transform:scale(1.08); }
+
+  /* ── Modal Pop-up Edit ── */
+  .modal-backdrop {
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:200;
+    background:rgba(16, 23, 19, 0.55);
+    backdrop-filter:blur(2px);
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+  }
+  .modal-backdrop.open { display:flex; }
+  .modal-dialog {
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    box-shadow:0 20px 50px rgba(0,0,0,.28);
+    width:100%;
+    max-width:460px;
+    padding:22px;
+    animation:modalFadeIn .16s ease-out;
+  }
+  @keyframes modalFadeIn {
+    from { opacity:0; transform:translateY(8px) scale(.98); }
+    to   { opacity:1; transform:translateY(0) scale(1); }
+  }
+  .modal-header {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:16px;
+    padding-bottom:10px;
+    border-bottom:1px solid var(--border);
+  }
+  .modal-header h3 { font-size:1.05rem; font-weight:800; letter-spacing:-.01em; }
+  .modal-close {
+    background:var(--surface-2);
+    border:1px solid var(--border);
+    color:var(--text);
+    width:30px;
+    height:30px;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:1rem;
+    display:grid;
+    place-items:center;
+  }
+  .modal-dialog .form-group { margin-bottom:13px; }
+  .modal-dialog input, .modal-dialog select { padding:9px 11px; font-size:.88rem; }
+  .modal-row-2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .modal-footer {
+    display:flex;
+    justify-content:flex-end;
+    gap:8px;
+    margin-top:18px;
+    padding-top:12px;
+    border-top:1px solid var(--border);
+  }
+
+  @media(max-width:480px){ .card{padding:14px 12px;} .tab-btn{font-size:.74rem;padding:7px 4px;} .modal-row-2{grid-template-columns:1fr;} }
+</style>
+{% endblock %}
+{% block content %}
+<div class="container">
+
+  <!-- Summary Cards -->
+  <div class="summary-grid">
+    <div class="sum-card green"><div class="label">Total Pemasukan</div><div class="amount" id="sum-masuk">—</div></div>
+    <div class="sum-card red">  <div class="label">Total Pengeluaran</div><div class="amount" id="sum-keluar">—</div></div>
+    <div class="sum-card gold"> <div class="label">Saldo</div><div class="amount" id="sum-saldo">—</div></div>
+  </div>
+
+  <!-- Gabungan Filter Rentang Waktu & Navigasi Utama (Pemasukan, Pengeluaran, Buku Kas) -->
+  <div class="top-control-box">
+    <div class="date-filter">
+      <label>Rentang</label>
+      <input type="date" id="filter-dari" onchange="renderSummary()">
+      <label>s/d</label>
+      <input type="date" id="filter-sampai" onchange="renderSummary()">
+      <button onclick="resetDateFilter()">Reset</button>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('pemasukan', this)">📥 Pemasukan</button>
+      <button class="tab-btn"        onclick="switchTab('pengeluaran', this)">📤 Pengeluaran</button>
+      <button class="tab-btn"        onclick="switchTab('bukukas', this)">📒 Buku Kas</button>
+    </div>
+  </div>
+
+  <!-- ═══ PANEL PEMASUKAN ═══ -->
+  <div id="panel-pemasukan" class="panel card active">
+    <div class="sub-tabs">
+      <button class="sub-tab-btn active" onclick="switchSub('iuran', this)">📋 Iuran</button>
+      <button class="sub-tab-btn"        onclick="switchSub('non-iuran', this)">💰 Non-Iuran</button>
+    </div>
+
+    <!-- Sub: Iuran -->
+    <div id="sub-iuran" class="sub-panel active">
+      <div class="filter-bar">
+        <select id="f-iuran-tahun" onchange="renderAll()"><option value="">Semua Tahun Iuran</option></select>
+        <select id="f-iuran-bulan" onchange="renderAll()">
+          <option value="">Semua Bulan</option>
+          <option>Jan</option><option>Feb</option><option>Mar</option><option>Apr</option>
+          <option>Mei</option><option>Jun</option><option>Jul</option><option>Agu</option>
+          <option>Sep</option><option>Okt</option><option>Nov</option><option>Des</option>
+        </select>
+        <!-- Checkbox dropdown anggota -->
+        <div class="cb-dropdown" id="dd-iuran-wrap">
+          <button type="button" class="cb-dropdown-btn" id="dd-iuran-btn" onclick="toggleDropdown('dd-iuran')">
+            <span id="dd-iuran-label">Semua Anggota</span> <span>▾</span>
+          </button>
+          <div class="cb-dropdown-menu" id="dd-iuran">
+            <label style="font-weight:700">
+              <input type="checkbox" id="cb-iuran-all" onchange="toggleAllAnggota('iuran')" checked style="width:auto;accent-color:var(--green)">
+              Semua Anggota
+            </label>
+            <div class="cb-dropdown-sep"></div>
+            <div id="cb-iuran-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Iuran Dinamis per Tahun Iuran -->
+      <div style="margin-bottom:18px">
+        <p style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Status Iuran Anggota</p>
+        <div class="table-wrap">
+          <table>
+            <thead id="thead-status"><tr><th>Nama</th><th>Status</th><th>Detail Bulan</th></tr></thead>
+            <tbody id="tbl-status"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <p style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Riwayat Pembayaran Iuran</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tgl Bayar</th><th>Nama</th><th>Tahun Iuran</th><th>Bulan</th><th>Akun</th><th>Uraian</th><th style="text-align:right">Jumlah</th>{% if is_admin %}<th></th>{% endif %}</tr></thead>
+          <tbody id="tbl-iuran"></tbody>
+          <tfoot><tr><td colspan="6" style="text-align:right;font-weight:700">Total</td><td id="total-iuran" style="text-align:right;font-weight:700"></td>{% if is_admin %}<td></td>{% endif %}</tr></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- Sub: Non-Iuran -->
+    <div id="sub-non-iuran" class="sub-panel">
+      <div class="filter-bar">
+        <select id="f-non-tahun" onchange="renderAll()"><option value="">Semua Tahun</option></select>
+        <select id="f-non-bulan" onchange="renderAll()">
+          <option value="">Semua Bulan</option>
+          <option>Jan</option><option>Feb</option><option>Mar</option><option>Apr</option>
+          <option>Mei</option><option>Jun</option><option>Jul</option><option>Agu</option>
+          <option>Sep</option><option>Okt</option><option>Nov</option><option>Des</option>
+        </select>
+        <!-- Checkbox dropdown anggota non-iuran -->
+        <div class="cb-dropdown" id="dd-non-wrap">
+          <button type="button" class="cb-dropdown-btn" id="dd-non-btn" onclick="toggleDropdown('dd-non')">
+            <span id="dd-non-label">Semua Anggota</span> <span>▾</span>
+          </button>
+          <div class="cb-dropdown-menu" id="dd-non">
+            <label style="font-weight:700">
+              <input type="checkbox" id="cb-non-all" onchange="toggleAllAnggota('non')" checked style="width:auto;accent-color:var(--green)">
+              Semua Anggota
+            </label>
+            <div class="cb-dropdown-sep"></div>
+            <div id="cb-non-list"></div>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tanggal</th><th>Nama</th><th>Akun</th><th>Uraian</th><th style="text-align:right">Jumlah</th>{% if is_admin %}<th></th>{% endif %}</tr></thead>
+          <tbody id="tbl-non"></tbody>
+          <tfoot><tr><td colspan="4" style="text-align:right;font-weight:700">Total</td><td id="total-non" style="text-align:right;font-weight:700"></td>{% if is_admin %}<td></td>{% endif %}</tr></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ PANEL PENGELUARAN ═══ -->
+  <div id="panel-pengeluaran" class="panel card">
+    <div class="filter-bar">
+      <select id="f-keluar-tahun" onchange="renderAll()"><option value="">Semua Tahun</option></select>
+      <select id="f-keluar-bulan" onchange="renderAll()">
+        <option value="">Semua Bulan</option>
+        <option>Jan</option><option>Feb</option><option>Mar</option><option>Apr</option>
+        <option>Mei</option><option>Jun</option><option>Jul</option><option>Agu</option>
+        <option>Sep</option><option>Okt</option><option>Nov</option><option>Des</option>
+      </select>
+      <!-- Checkbox dropdown anggota pengeluaran -->
+      <div class="cb-dropdown" id="dd-keluar-wrap">
+        <button type="button" class="cb-dropdown-btn" id="dd-keluar-btn" onclick="toggleDropdown('dd-keluar')">
+          <span id="dd-keluar-label">Semua Anggota</span> <span>▾</span>
+        </button>
+        <div class="cb-dropdown-menu" id="dd-keluar">
+          <label style="font-weight:700">
+            <input type="checkbox" id="cb-keluar-all" onchange="toggleAllAnggota('keluar')" checked style="width:auto;accent-color:var(--green)">
+            Semua Anggota
+          </label>
+          <div class="cb-dropdown-sep"></div>
+          <div id="cb-keluar-list"></div>
+        </div>
+      </div>
+      <input type="text" id="f-keluar-ket" placeholder="🔍 Cari uraian..." oninput="renderAll()" style="min-width:120px">
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tanggal</th><th>Nama</th><th>Akun</th><th>Uraian</th><th style="text-align:right">Jumlah</th>{% if is_admin %}<th></th>{% endif %}</tr></thead>
+        <tbody id="tbl-keluar"></tbody>
+        <tfoot><tr><td colspan="4" style="text-align:right;font-weight:700">Total</td><td id="total-keluar" style="text-align:right;font-weight:700"></td>{% if is_admin %}<td></td>{% endif %}</tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- ═══ PANEL BUKU KAS ═══ -->
+  <div id="panel-bukukas" class="panel card">
+    <div class="filter-bar">
+      <select id="f-out-tahun" onchange="renderAll()"><option value="">Semua Tahun</option></select>
+      <select id="f-out-bulan" onchange="renderAll()">
+        <option value="">Semua Bulan</option>
+        <option>Jan</option><option>Feb</option><option>Mar</option><option>Apr</option>
+        <option>Mei</option><option>Jun</option><option>Jul</option><option>Agu</option>
+        <option>Sep</option><option>Okt</option><option>Nov</option><option>Des</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Uraian</th>
+            <th style="text-align:right">Penerimaan</th>
+            <th style="text-align:right">Pengeluaran</th>
+            <th style="text-align:right">Saldo</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-bukukas"></tbody>
+        <tfoot>
+          <tr style="background:var(--bg);border-top:2px solid var(--border)">
+            <td colspan="2" style="font-weight:700">Total</td>
+            <td id="out-masuk"  style="text-align:right;color:var(--green);font-weight:700"></td>
+            <td id="out-keluar" style="text-align:right;color:var(--red);font-weight:700"></td>
+            <td id="out-saldo"  style="text-align:right;font-weight:700"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if is_admin %}
+<!-- ═══ POP-UP MODAL EDIT PEMASUKAN / PENGELUARAN ═══ -->
+<div class="modal-backdrop" id="edit-modal" onclick="if(event.target===this) closeEditModal()">
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-header">
+      <h3 id="edit-modal-title">✏️ Edit Transaksi</h3>
+      <button type="button" class="modal-close" onclick="closeEditModal()" aria-label="Tutup">✕</button>
+    </div>
+
+    <div id="edit-error" class="toast err" style="display:none;margin-bottom:12px;padding:9px 12px;font-size:.82rem"></div>
+
+    <form id="edit-form" onsubmit="submitEditForm(event)">
+      <input type="hidden" id="edit-sheet">
+      <input type="hidden" id="edit-index">
+
+      <div class="form-group">
+        <label for="edit-tanggal">Tanggal</label>
+        <input type="date" id="edit-tanggal" required>
+      </div>
+
+      <div class="form-group" id="edit-grp-nama-select">
+        <label for="edit-nama-select">Nama Anggota</label>
+        <select id="edit-nama-select"></select>
+      </div>
+
+      <div class="form-group" id="edit-grp-nama-text" style="display:none">
+        <label for="edit-nama-text">Nama (opsional)</label>
+        <input type="text" id="edit-nama-text" placeholder="cth: Pak Budi">
+      </div>
+
+      <div class="modal-row-2" id="edit-grp-iuran">
+        <div class="form-group">
+          <label for="edit-tahun">Tahun Iuran</label>
+          <input type="number" id="edit-tahun" min="2000" max="2100">
+        </div>
+        <div class="form-group">
+          <label for="edit-bulan">Bulan Iuran</label>
+          <select id="edit-bulan">
+            <option>Jan</option><option>Feb</option><option>Mar</option><option>Apr</option>
+            <option>Mei</option><option>Jun</option><option>Jul</option><option>Agu</option>
+            <option>Sep</option><option>Okt</option><option>Nov</option><option>Des</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group" id="edit-grp-akun">
+        <label for="edit-akun">Akun</label>
+        <select id="edit-akun"></select>
+      </div>
+
+      <div class="form-group">
+        <label for="edit-uraian" id="edit-lbl-uraian">Uraian</label>
+        <input type="text" id="edit-uraian" placeholder="Masukkan uraian...">
+      </div>
+
+      <div class="form-group" style="margin-bottom:0">
+        <label for="edit-jumlah">Jumlah (Rp)</label>
+        <input type="number" id="edit-jumlah" min="0" required>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn" style="background:var(--surface-2);color:var(--text);padding:9px 15px" onclick="closeEditModal()">Batal</button>
+        <button type="submit" class="btn btn-green" id="edit-submit-btn" style="padding:9px 18px">💾 Simpan Perubahan</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<script>
+const DATA_API_URL = {{ data_api_url|tojson }};
+const IS_ADMIN = {{ 'true' if is_admin else 'false' }};
+let allData = { iuran:[], pemasukan_lain:[], pengeluaran:[], anggota:[], akun_masuk_list:['Kas','Transfer','Tunai'], akun_keluar_list:['Kas','Bank','Dompet'], nominal_iuran:50000 };
+
+const BULAN_LIST = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+
+const rp  = n => 'Rp ' + Number(n).toLocaleString('id-ID');
+const esc = value => String(value ?? '').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
+const fmt = d => {
+  if (!d) return '-';
+  const s = String(d);
+  if (s.includes('T') || s.match(/^\d{4}-\d{2}-\d{2}$/)) {
+    return new Date(s).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'});
+  }
+  return esc(s);
+};
+const yearOf  = d => d ? String(d).substring(0,4) : '';
+const monthOf = d => {
+  if (!d) return '';
+  const mo = String(d).substring(5,7);
+  const map = {'01':'Jan','02':'Feb','03':'Mar','04':'Apr','05':'Mei','06':'Jun','07':'Jul','08':'Agu','09':'Sep','10':'Okt','11':'Nov','12':'Des'};
+  return map[mo] || '';
+};
+
+// Parse Bulan_Iuran — bisa "Jan" (lama) atau "Jan-2025" (baru)
+const parseBulanIuran = s => {
+  if (!s) return { bulan:'', tahun:'' };
+  const str = String(s).trim();
+  const m = str.match(/^([A-Za-z]+)-(\d{4})$/);
+  if (m) return { bulan: m[1], tahun: m[2] };
+  return { bulan: str, tahun: '' };
+};
+
+// Dapatkan tahun iuran efektif dari record iuran
+const getIuranYear = r => {
+  const parsed = parseBulanIuran(r.Bulan_Iuran);
+  return parsed.tahun || yearOf(r.Tanggal) || 'Tanpa Tahun';
+};
+
+/* ── Tab / Sub-tab ── */
+function switchTab(name, btn) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+function switchSub(name, btn) {
+  document.querySelectorAll('.sub-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.sub-tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('sub-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+
+/* ── Checkbox Dropdown (multi-anggota) ── */
+function toggleDropdown(id) {
+  const menu = document.getElementById(id);
+  menu.classList.toggle('open');
+}
+document.addEventListener('click', e => {
+  ['dd-iuran','dd-non','dd-keluar'].forEach(id => {
+    const wrap = document.getElementById(id + '-wrap');
+    if (wrap && !wrap.contains(e.target)) {
+      document.getElementById(id).classList.remove('open');
+    }
+  });
+});
+
+function toggleAllAnggota(prefix) {
+  const allChecked = document.getElementById(`cb-${prefix}-all`).checked;
+  document.querySelectorAll(`#cb-${prefix}-list input[type=checkbox]`).forEach(cb => {
+    cb.checked = allChecked;
+  });
+  updateDropdownLabel(prefix);
+  renderAll();
+}
+
+function onAnggotaCheck(prefix) {
+  const cbs = document.querySelectorAll(`#cb-${prefix}-list input[type=checkbox]`);
+  const allCb = document.getElementById(`cb-${prefix}-all`);
+  const allChecked = [...cbs].every(cb => cb.checked);
+  allCb.checked = allChecked;
+  allCb.indeterminate = !allChecked && [...cbs].some(cb => cb.checked);
+  updateDropdownLabel(prefix);
+  renderAll();
+}
+
+function updateDropdownLabel(prefix) {
+  const cbs = [...document.querySelectorAll(`#cb-${prefix}-list input[type=checkbox]`)];
+  const checked = cbs.filter(cb => cb.checked);
+  const label = document.getElementById(`dd-${prefix}-label`);
+  if (!label) return;
+  if (checked.length === 0) label.textContent = 'Tidak ada';
+  else if (checked.length === cbs.length) label.textContent = 'Semua Anggota';
+  else if (checked.length === 1) label.textContent = checked[0].value;
+  else label.textContent = `${checked.length} anggota`;
+}
+
+function getSelectedAnggota(prefix) {
+  const cbs = [...document.querySelectorAll(`#cb-${prefix}-list input[type=checkbox]`)];
+  if (cbs.every(cb => cb.checked)) return null;
+  return cbs.filter(cb => cb.checked).map(cb => cb.value);
+}
+
+/* ── Date Range ── */
+function resetDateFilter() {
+  document.getElementById('filter-dari').value = '';
+  document.getElementById('filter-sampai').value = '';
+  renderSummary();
+}
+function inDateRange(tgl) {
+  const dari   = document.getElementById('filter-dari').value;
+  const sampai = document.getElementById('filter-sampai').value;
+  if (!tgl) return true;
+  const t = String(tgl).substring(0,10);
+  if (dari && t < dari) return false;
+  if (sampai && t > sampai) return false;
+  return true;
+}
+
+/* ── Summary ── */
+function renderSummary() {
+  const masuk  = allData.iuran.concat(allData.pemasukan_lain).filter(r=>inDateRange(r.Tanggal)).reduce((s,r)=>s+r.Jumlah,0);
+  const keluar = allData.pengeluaran.filter(r=>inDateRange(r.Tanggal)).reduce((s,r)=>s+r.Jumlah,0);
+  const saldo  = masuk - keluar;
+  document.getElementById('sum-masuk').textContent  = rp(masuk);
+  document.getElementById('sum-keluar').textContent = rp(keluar);
+  const el = document.getElementById('sum-saldo');
+  el.textContent = rp(saldo);
+  el.style.color = saldo >= 0 ? 'var(--accent)' : 'var(--red)';
+}
+
+/* ── Status Iuran (Kolom status dinamis sesuai tahun-tahun iuran yang diinput user) ── */
+function renderStatus(filterTahun, bulanNama, selectedAnggota) {
+  const anggota  = allData.anggota;
+  const iuranAll = allData.iuran;
+  const thead    = document.getElementById('thead-status');
+  const tbody    = document.getElementById('tbl-status');
+
+  let availableYears = [...new Set(iuranAll.map(r => getIuranYear(r)).filter(y => y && y !== 'Tanpa Tahun'))].sort();
+  if (availableYears.length === 0) {
+    availableYears = [String(new Date().getFullYear())];
+  }
+
+  const targetYears = filterTahun ? [filterTahun] : availableYears;
+
+  thead.innerHTML = `<tr>
+    <th>Nama</th>
+    ${targetYears.map(y => `<th>Status ${esc(y)}</th>`).join('')}
+  </tr>`;
+
+  const filteredAnggota = selectedAnggota ? anggota.filter(n => selectedAnggota.includes(n)) : anggota;
+
+  if (!filteredAnggota.length) {
+    tbody.innerHTML = `<tr><td colspan="${1 + targetYears.length}" class="empty">Belum ada data anggota</td></tr>`;
+    return;
+  }
+
+  const bulanScope = bulanNama ? [bulanNama] : BULAN_LIST;
+  const total = bulanScope.length;
+
+  tbody.innerHTML = filteredAnggota.map(nama => {
+    const yearCells = targetYears.map(yr => {
+      const sudahBulan = iuranAll
+        .filter(r => r.Nama === nama && getIuranYear(r) === yr)
+        .map(r => parseBulanIuran(r.Bulan_Iuran).bulan);
+
+      const bulanSudah = bulanScope.filter(b => sudahBulan.includes(b));
+      const bulanBelum = bulanScope.filter(b => !sudahBulan.includes(b));
+
+      let pillHtml;
+      if (bulanBelum.length === 0) {
+        pillHtml = `<span class="pill lunas">✅ Lunas</span>`;
+      } else if (bulanSudah.length === 0) {
+        pillHtml = `<span class="pill belum">❌ Belum bayar</span>`;
+      } else {
+        pillHtml = `<span class="pill partial">⚠️ ${bulanSudah.length}/${total}</span>`;
+      }
+
+      const bulanGrid = bulanScope.map(b => {
+        const sudah = sudahBulan.includes(b);
+        const bg    = sudah ? 'var(--green-l)' : 'var(--red-l)';
+        const clr   = sudah ? 'var(--green)'   : 'var(--red)';
+        const icon  = sudah ? '✓' : '✗';
+        return `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:0px;
+                  background:${bg};color:${clr};border-radius:5px;padding:2px 5px;
+                  font-size:.66rem;font-weight:700;min-width:29px;line-height:1.15">
+                  <span style="font-size:.76rem">${icon}</span>
+                  <span style="font-size:.6rem;opacity:.88">${b}</span>
+                </span>`;
+      }).join('');
+
+      return `<td style="vertical-align:top">
+        <div style="margin-bottom:4px">${pillHtml}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:3px">${bulanGrid}</div>
+      </td>`;
+    }).join('');
+
+    return `<tr>
+      <td style="font-weight:700;white-space:nowrap;vertical-align:top;padding-top:8px">${esc(nama)}</td>
+      ${yearCells}
+    </tr>`;
+  }).join('');
+}
+
+/* ── Main Render ── */
+function renderAll() {
+  const fIT = document.getElementById('f-iuran-tahun').value;
+  const fIB = document.getElementById('f-iuran-bulan').value;
+  const fIA = getSelectedAnggota('iuran');
+
+  const fNT = document.getElementById('f-non-tahun').value;
+  const fNB = document.getElementById('f-non-bulan').value;
+  const fNA = getSelectedAnggota('non');
+
+  const fKT = document.getElementById('f-keluar-tahun').value;
+  const fKB = document.getElementById('f-keluar-bulan').value;
+  const fKA = getSelectedAnggota('keluar');
+  const fKK = document.getElementById('f-keluar-ket').value;
+
+  const fOT = document.getElementById('f-out-tahun').value;
+  const fOB = document.getElementById('f-out-bulan').value;
+
+  const rowActions = (sheet, idx) => IS_ADMIN
+    ? `<td style="text-align:right">
+        <span class="row-actions">
+          <button type="button" class="icon-btn" title="Edit" onclick="openEditModal('${sheet}',${idx})">✏️</button>
+          <button type="button" class="icon-btn" title="Hapus" onclick="hapus('${sheet}',${idx})" style="color:var(--red)">🗑️</button>
+        </span>
+      </td>`
+    : '';
+
+  /* Status iuran */
+  renderStatus(fIT, fIB, fIA);
+
+  /* Iuran — filter berdasarkan Tahun Iuran & Bulan_Iuran */
+  const iuranF = allData.iuran.filter(r => {
+    const thnIuran = getIuranYear(r);
+    if (fIT && thnIuran !== fIT) return false;
+    if (fIB) {
+      const parsed = parseBulanIuran(r.Bulan_Iuran);
+      if (parsed.bulan !== fIB) return false;
+    }
+    if (fIA && !fIA.includes(r.Nama)) return false;
+    return true;
+  });
+
+  const tbI = document.getElementById('tbl-iuran');
+  const colSpanIuran = IS_ADMIN ? 8 : 7;
+
+  if (!iuranF.length) {
+    tbI.innerHTML = `<tr><td colspan="${colSpanIuran}" class="empty">Tidak ada data</td></tr>`;
+  } else {
+    const groupedByYear = {};
+    iuranF.forEach(r => {
+      const yr = getIuranYear(r);
+      if (!groupedByYear[yr]) groupedByYear[yr] = [];
+      groupedByYear[yr].push(r);
+    });
+
+    const sortedYears = Object.keys(groupedByYear).sort((a, b) => b.localeCompare(a));
+    let htmlRows = '';
+
+    sortedYears.forEach(yr => {
+      const rows = groupedByYear[yr];
+      const subTotal = rows.reduce((s, r) => s + r.Jumlah, 0);
+
+      htmlRows += `<tr class="year-group-header">
+        <td colspan="${colSpanIuran}">📅 Tahun Iuran ${esc(yr)} (${rows.length} transaksi)</td>
+      </tr>`;
+
+      rows.forEach(r => {
+        const parsed = parseBulanIuran(r.Bulan_Iuran);
+        htmlRows += `<tr>
+          <td>${fmt(r.Tanggal)}</td>
+          <td>${esc(r.Nama||'-')}</td>
+          <td><span class="year-badge">${esc(yr)}</span></td>
+          <td><strong>${esc(parsed.bulan || r.Bulan_Iuran || '-')}</strong></td>
+          <td>${esc(r.Akun||'-')}</td>
+          <td>${esc(r.Keterangan||'-')}</td>
+          <td style="text-align:right">${rp(r.Jumlah)}</td>
+          ${rowActions('Iuran',r._origIndex)}
+        </tr>`;
+      });
+
+      if (sortedYears.length > 1) {
+        htmlRows += `<tr class="year-group-subtotal">
+          <td colspan="6" style="text-align:right">Subtotal Tahun Iuran ${esc(yr)}</td>
+          <td style="text-align:right;color:var(--green)">${rp(subTotal)}</td>
+          ${IS_ADMIN ? '<td></td>' : ''}
+        </tr>`;
+      }
+    });
+
+    tbI.innerHTML = htmlRows;
+  }
+  document.getElementById('total-iuran').textContent = rp(iuranF.reduce((s,r)=>s+r.Jumlah,0));
+
+  /* Non-Iuran */
+  const nonF = allData.pemasukan_lain.filter(r => {
+    if (fNT && yearOf(r.Tanggal) !== fNT) return false;
+    if (fNB && monthOf(r.Tanggal) !== fNB) return false;
+    if (fNA && !fNA.includes(r.Nama)) return false;
+    return true;
+  });
+  const tbN = document.getElementById('tbl-non');
+  tbN.innerHTML = nonF.length
+    ? nonF.map(r=>`<tr>
+        <td>${fmt(r.Tanggal)}</td>
+        <td>${esc(r.Nama||'-')}</td>
+        <td>${esc(r.Akun||'-')}</td>
+        <td>${esc(r.Keterangan||'-')}</td>
+        <td style="text-align:right">${rp(r.Jumlah)}</td>
+        ${rowActions('PemasukanLain',r._origIndex)}
+      </tr>`).join('')
+    : `<tr><td colspan="${IS_ADMIN?6:5}" class="empty">Tidak ada data</td></tr>`;
+  document.getElementById('total-non').textContent = rp(nonF.reduce((s,r)=>s+r.Jumlah,0));
+
+  /* Pengeluaran */
+  const keluarF = allData.pengeluaran.filter(r => {
+    if (fKT && yearOf(r.Tanggal) !== fKT) return false;
+    if (fKB && monthOf(r.Tanggal) !== fKB) return false;
+    if (fKA && !fKA.includes(r.Nama)) return false;
+    if (fKK && !(r.Keterangan||'').toLowerCase().includes(fKK.toLowerCase())) return false;
+    return true;
+  });
+  const tbK = document.getElementById('tbl-keluar');
+  tbK.innerHTML = keluarF.length
+    ? keluarF.map(r=>`<tr>
+        <td>${fmt(r.Tanggal)}</td>
+        <td>${esc(r.Nama||'-')}</td>
+        <td>${esc(r.Akun||'-')}</td>
+        <td>${esc(r.Keterangan||'-')}</td>
+        <td style="text-align:right">${rp(r.Jumlah)}</td>
+        ${rowActions('Pengeluaran',r._origIndex)}
+      </tr>`).join('')
+    : `<tr><td colspan="${IS_ADMIN?6:5}" class="empty">Tidak ada data</td></tr>`;
+  document.getElementById('total-keluar').textContent = rp(keluarF.reduce((s,r)=>s+r.Jumlah,0));
+
+  /* Buku Kas — pisahkan iuran per tanggal + nama + tahun iuran */
+  const iuranOut = {};
+  allData.iuran.filter(r => {
+    if (fOT && yearOf(r.Tanggal) !== fOT) return false;
+    if (fOB && monthOf(r.Tanggal) !== fOB) return false;
+    return true;
+  }).forEach(r => {
+    const yrIuran = getIuranYear(r);
+    const key = `${r.Tanggal}||${r.Nama}||${yrIuran}`;
+    if (!iuranOut[key]) iuranOut[key] = { Tanggal:r.Tanggal, Nama:r.Nama, TahunIuran:yrIuran, bulan:[], Jumlah:0, _jenis:'masuk' };
+    iuranOut[key].bulan.push(parseBulanIuran(r.Bulan_Iuran).bulan || r.Bulan_Iuran);
+    iuranOut[key].Jumlah += r.Jumlah;
+  });
+  const iuranRows = Object.values(iuranOut).map(r => ({
+    ...r,
+    _ket: `Iuran (${r.TahunIuran}) - ${r.bulan.join(', ')} (${r.Nama})`
+  }));
+
+  const nonOut = allData.pemasukan_lain.filter(r => {
+    if (fOT && yearOf(r.Tanggal) !== fOT) return false;
+    if (fOB && monthOf(r.Tanggal) !== fOB) return false;
+    return true;
+  }).map(r => ({
+    ...r,
+    _jenis:'masuk',
+    _ket: (r.Keterangan && r.Keterangan.trim()) ? r.Keterangan.trim() : (r.Nama ? `Pemasukan Non-Iuran (${r.Nama})` : 'Pemasukan Non-Iuran')
+  }));
+
+  const keluarOut = allData.pengeluaran.filter(r => {
+    if (fOT && yearOf(r.Tanggal) !== fOT) return false;
+    if (fOB && monthOf(r.Tanggal) !== fOB) return false;
+    return true;
+  }).map(r => ({ ...r, _jenis:'keluar', _ket: r.Keterangan || '-' }));
+
+  const combined = [...iuranRows, ...nonOut, ...keluarOut]
+    .sort((a,b) => (a.Tanggal||'').localeCompare(b.Tanggal||''));
+
+  let saldoBerjalan = 0;
+  const tbBukuKas = document.getElementById('tbl-bukukas');
+  tbBukuKas.innerHTML = combined.length
+    ? combined.map(r => {
+        if (r._jenis === 'masuk') saldoBerjalan += r.Jumlah;
+        else saldoBerjalan -= r.Jumlah;
+        return `<tr>
+          <td>${fmt(r.Tanggal)}</td>
+          <td>${esc(r._ket)}</td>
+          <td style="text-align:right;color:var(--green)">${r._jenis==='masuk' ? rp(r.Jumlah) : ''}</td>
+          <td style="text-align:right;color:var(--red)">${r._jenis==='keluar' ? rp(r.Jumlah) : ''}</td>
+          <td style="text-align:right;font-weight:600;color:${saldoBerjalan>=0?'var(--green)':'var(--red)'}">${rp(saldoBerjalan)}</td>
+        </tr>`;
+      }).join('')
+    : '<tr><td colspan="5" class="empty">Tidak ada data</td></tr>';
+
+  const tmOut = [...iuranRows,...nonOut].reduce((s,r)=>s+r.Jumlah,0);
+  const tkOut = keluarOut.reduce((s,r)=>s+r.Jumlah,0);
+  const saldoAkhir = tmOut - tkOut;
+  document.getElementById('out-masuk').textContent  = rp(tmOut);
+  document.getElementById('out-keluar').textContent = rp(tkOut);
+  const elS = document.getElementById('out-saldo');
+  elS.textContent = rp(saldoAkhir);
+  elS.style.color = saldoAkhir >= 0 ? 'var(--green)' : 'var(--red)';
+
+  renderSummary();
+}
+
+/* ── Pop-up Edit Modal ── */
+function populateSelectOptions(selectEl, items, currentValue, includeEmpty=false) {
+  const list = [...(items || [])];
+  if (currentValue && !list.includes(currentValue)) {
+    list.unshift(currentValue);
+  }
+  selectEl.innerHTML = (includeEmpty ? '<option value="">-</option>' : '') +
+    list.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  if (currentValue !== undefined && currentValue !== null) {
+    selectEl.value = currentValue;
+  }
+}
+
+function openEditModal(sheet, index) {
+  if (!IS_ADMIN) return;
+  const map = { Iuran: allData.iuran, PemasukanLain: allData.pemasukan_lain, Pengeluaran: allData.pengeluaran };
+  const rows = map[sheet] || [];
+  const row = rows.find(r => r._origIndex === index);
+  if (!row) return;
+
+  const errBox = document.getElementById('edit-error');
+  errBox.style.display = 'none';
+  errBox.textContent = '';
+
+  document.getElementById('edit-sheet').value = sheet;
+  document.getElementById('edit-index').value = index;
+  document.getElementById('edit-tanggal').value = String(row.Tanggal || '').substring(0, 10);
+  document.getElementById('edit-uraian').value = row.Keterangan || '';
+  document.getElementById('edit-jumlah').value = Number(row.Jumlah || 0);
+
+  const titleEl = document.getElementById('edit-modal-title');
+  const grpNamaSelect = document.getElementById('edit-grp-nama-select');
+  const grpNamaText = document.getElementById('edit-grp-nama-text');
+  const grpIuran = document.getElementById('edit-grp-iuran');
+  const grpAkun = document.getElementById('edit-grp-akun');
+  const lblUraian = document.getElementById('edit-lbl-uraian');
+  const inpUraian = document.getElementById('edit-uraian');
+
+  const namaSelectEl = document.getElementById('edit-nama-select');
+  const akunSelectEl = document.getElementById('edit-akun');
+
+  if (sheet === 'Iuran') {
+    titleEl.textContent = '✏️ Edit Pemasukan Iuran';
+    grpNamaSelect.style.display = '';
+    grpNamaText.style.display = 'none';
+    grpIuran.style.display = 'grid';
+    grpAkun.style.display = '';
+    lblUraian.textContent = 'Uraian (opsional)';
+    inpUraian.required = false;
+
+    populateSelectOptions(namaSelectEl, allData.anggota, row.Nama || '');
+    const parsed = parseBulanIuran(row.Bulan_Iuran);
+    document.getElementById('edit-tahun').value = parsed.tahun || yearOf(row.Tanggal) || new Date().getFullYear();
+    document.getElementById('edit-bulan').value = BULAN_LIST.includes(parsed.bulan) ? parsed.bulan : 'Jan';
+    populateSelectOptions(akunSelectEl, allData.akun_masuk_list, row.Akun || '', true);
+  } else if (sheet === 'PemasukanLain') {
+    titleEl.textContent = '✏️ Edit Pemasukan Non-Iuran';
+    grpNamaSelect.style.display = '';
+    grpNamaText.style.display = 'none';
+    grpIuran.style.display = 'none';
+    grpAkun.style.display = '';
+    lblUraian.textContent = 'Uraian';
+    inpUraian.required = false;
+
+    populateSelectOptions(namaSelectEl, allData.anggota, row.Nama || '');
+    populateSelectOptions(akunSelectEl, allData.akun_masuk_list, row.Akun || '', true);
+  } else {
+    titleEl.textContent = '✏️ Edit Pengeluaran';
+    grpNamaSelect.style.display = 'none';
+    grpNamaText.style.display = '';
+    grpIuran.style.display = 'none';
+    grpAkun.style.display = '';
+    lblUraian.textContent = 'Uraian';
+    inpUraian.required = true;
+
+    document.getElementById('edit-nama-text').value = row.Nama || '';
+    populateSelectOptions(akunSelectEl, allData.akun_keluar_list, row.Akun || '', true);
+  }
+
+  document.getElementById('edit-modal').classList.add('open');
+}
+
+function closeEditModal() {
+  const modal = document.getElementById('edit-modal');
+  if (modal) modal.classList.remove('open');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeEditModal();
+});
+
+async function submitEditForm(e) {
+  e.preventDefault();
+  const sheet = document.getElementById('edit-sheet').value;
+  const index = parseInt(document.getElementById('edit-index').value, 10);
+  const tanggal = document.getElementById('edit-tanggal').value;
+  const keterangan = document.getElementById('edit-uraian').value.trim();
+  const jumlah = parseInt(document.getElementById('edit-jumlah').value || '0', 10);
+  const akun = document.getElementById('edit-akun').value;
+
+  const payload = { sheet, index, tanggal, keterangan, jumlah, akun };
+  if (sheet === 'Iuran') {
+    payload.nama = document.getElementById('edit-nama-select').value;
+    payload.tahun = document.getElementById('edit-tahun').value.trim();
+    payload.bulan = document.getElementById('edit-bulan').value;
+  } else if (sheet === 'PemasukanLain') {
+    payload.nama = document.getElementById('edit-nama-select').value;
+  } else {
+    payload.nama = document.getElementById('edit-nama-text').value.trim();
+  }
+
+  const btn = document.getElementById('edit-submit-btn');
+  const errBox = document.getElementById('edit-error');
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    if (!res.ok || !result.ok) {
+      errBox.textContent = result.error || 'Gagal menyimpan perubahan.';
+      errBox.style.display = 'block';
+    } else {
+      closeEditModal();
+      loadData();
+    }
+  } catch (err) {
+    errBox.textContent = 'Terjadi kesalahan jaringan.';
+    errBox.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ── Populate filter dropdowns ── */
+function populateFilters(data) {
+  const iuranYears = [...new Set(
+    data.iuran.map(r => getIuranYear(r)).filter(y => y && y !== 'Tanpa Tahun')
+  )].sort().reverse();
+
+  const selIuranTahun = document.getElementById('f-iuran-tahun');
+  selIuranTahun.innerHTML = '<option value="">Semua Tahun Iuran</option>';
+  iuranYears.forEach(y => selIuranTahun.innerHTML += `<option value="${y}">${y}</option>`);
+
+  const transYears = [...new Set([
+    ...data.iuran.map(r=>yearOf(r.Tanggal)),
+    ...data.pemasukan_lain.map(r=>yearOf(r.Tanggal)),
+    ...data.pengeluaran.map(r=>yearOf(r.Tanggal))
+  ])].filter(Boolean).sort().reverse();
+
+  ['f-non-tahun','f-keluar-tahun','f-out-tahun'].forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = '<option value="">Semua Tahun</option>';
+    transYears.forEach(y => sel.innerHTML += `<option value="${y}">${y}</option>`);
+  });
+
+  // Checkbox dropdowns
+  const anggota = data.anggota;
+  ['iuran','non','keluar'].forEach(prefix => {
+    const container = document.getElementById(`cb-${prefix}-list`);
+    if (!container) return;
+    container.innerHTML = anggota.map(a =>
+      `<label>
+        <input type="checkbox" value="${esc(a)}" checked onchange="onAnggotaCheck('${prefix}')" style="width:auto;accent-color:var(--green)">
+        ${esc(a)}
+      </label>`
+    ).join('');
+    updateDropdownLabel(prefix);
+  });
+}
+
+/* ── Delete ── */
+async function hapus(sheet, index) {
+  if (!confirm("Yakin hapus data ini?")) return;
+  const res = await fetch('/api/delete', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({sheet, index})
+  });
+  const result = await res.json();
+  if (result.ok) loadData();
+}
+
+/* ── Load ── */
+function loadData() {
+  fetch(DATA_API_URL).then(r=>r.json()).then(data => {
+    allData = data;
+    allData.iuran          = data.iuran.map((r,i)=>({...r,_origIndex:i}));
+    allData.pemasukan_lain = data.pemasukan_lain.map((r,i)=>({...r,_origIndex:i}));
+    allData.pengeluaran    = data.pengeluaran.map((r,i)=>({...r,_origIndex:i}));
+    populateFilters(data);
+    renderAll();
+  });
+}
+
+loadData();
+</script>
+{% endblock %}

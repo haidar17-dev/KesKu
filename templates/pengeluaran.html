@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% set is_admin = true %}
+{% block title %}Input Pengeluaran{% endblock %}
+{% block content %}
+<div class="container">
+  <div class="card" style="max-width:520px;width:100%">
+    <h2>📤 Input Pengeluaran</h2>
+    {% if msg == 'success' %}
+      <div class="toast ok">✅ Data berhasil disimpan!</div>
+    {% elif msg %}
+      <div class="toast err">❌ Error: {{ msg }}</div>
+    {% endif %}
+
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <div class="form-group">
+        <label>Tanggal</label>
+        <input type="date" name="tanggal" required>
+      </div>
+      <div class="form-group">
+        <label>Nama (opsional)</label>
+        <input type="text" name="nama" placeholder="cth: Pak Budi">
+      </div>
+      <div class="form-group">
+        <label>Akun / Jenis Belanja</label>
+        <select name="akun">
+          {% for a in akun_list %}
+            <option value="{{ a }}">{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Uraian</label>
+        <input type="text" name="keterangan" placeholder="cth: Beli sembako" required>
+      </div>
+      <div class="form-group">
+        <label>Jumlah (Rp)</label>
+        <input type="number" name="jumlah" id="jumlah" placeholder="50000" min="0" required oninput="updateRp()">
+        <div id="rp-helper" style="margin-top:6px;font-size:.875rem;font-weight:600;color:var(--red);min-height:20px"></div>
+      </div>
+      <button type="submit" class="btn btn-red">💾 Simpan</button>
+    </form>
+  </div>
+</div>
+<script>
+function updateRp() {
+  const val = parseInt(document.getElementById('jumlah').value);
+  document.getElementById('rp-helper').textContent = val > 0 ? 'Rp ' + val.toLocaleString('id-ID') : '';
+}
+</script>
+{% endblock %}
